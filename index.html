@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zina_eat 🍓</title>
+    <style>
+        body { 
+            margin: 0; overflow: hidden; background: #fdf0d5; 
+            font-family: 'Arial', sans-serif; touch-action: none;
+            transition: background-color 0.8s ease; 
+        }
+        #game-header {
+            position: absolute; top: 10px; width: 100%;
+            text-align: center; pointer-events: none; z-index: 100;
+        }
+        #title { font-size: 40px; color: #ff5c8d; font-weight: 900; text-shadow: 3px 3px #fff; margin: 0; }
+        #ui { font-size: 25px; color: #333; font-weight: bold; background: rgba(255,255,255,0.5); display: inline-block; padding: 5px 15px; border-radius: 20px; }
+    </style>
+</head>
+<body>
+
+<div id="game-header">
+    <h1 id="title">Zina_eat</h1>
+    <div id="ui">النقاط: <span id="score">0</span></div>
+</div>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('score');
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let score = 0;
+    let player = { x: canvas.width / 2 - 50, y: canvas.height - 150, w: 100, h: 100, isEating: false };
+    let items = [];
+    const emojis = ['🌟', '💖', '🍭', '🌈', '🍦', '🍩', '🎁', '🍓', '🍒'];
+
+    // --- الشخصية (SVG) ---
+    const imgClosed = new Image();
+    const imgOpen = new Image();
+
+    const svgBase = (mouth) => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="45" fill="#ffafcc" stroke="#ff5c8d" stroke-width="4"/>
+        <circle cx="35" cy="35" r="7" fill="#000"/>
+        <circle cx="65" cy="35" r="7" fill="#000"/>
+        <circle cx="30" cy="45" r="4" fill="#ffc2d1" opacity="0.6"/>
+        <circle cx="70" cy="45" r="4" fill="#ffc2d1" opacity="0.6"/>
+        ${mouth}
+    </svg>`)))}`;
+
+    imgClosed.src = svgBase('<path d="M 35 65 Q 50 80 65 65" fill="none" stroke="#ff5c8d" stroke-width="5" stroke-linecap="round"/>');
+    imgOpen.src = svgBase('<circle cx="50" cy="70" r="15" fill="#600"/>');
+
+    // تغيير لون الخلفية كل ثانية (Disco Mode)
+    setInterval(() => {
+        document.body.style.backgroundColor = `hsl(${Math.floor(Math.random() * 360)}, 70%, 88%)`;
+    }, 1000);
+
+    function createItem() {
+        const types = ['emoji', 'star', 'heart', 'dot'];
+        items.push({
+            x: Math.random() * (canvas.width - 60),
+            y: -70,
+            size: 45 + Math.random() * 15,
+            speed: 4 + Math.random() * 4,
+            type: types[Math.floor(Math.random() * types.length)],
+            emoji: emojis[Math.floor(Math.random() * emojis.length)],
+            angle: 0,
+            rotationSpeed: (Math.random() - 0.5) * 0.25,
+            color: Math.random() > 0.5 ? '#9ef01a' : '#ffee32'
+        });
+    }
+
+    function drawItem(it) {
+        ctx.save();
+        ctx.translate(it.x + it.size/2, it.y + it.size/2);
+        ctx.rotate(it.angle);
+        if (it.type === 'emoji') {
+            ctx.font = `${it.size}px Arial`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(it.emoji, 0, 0);
+        } else if (it.type === 'dot') {
+            ctx.fillStyle = it.color; ctx.beginPath(); ctx.arc(0, 0, it.size/2, 0, Math.PI * 2); ctx.fill();
+        } else if (it.type === 'star') {
+            ctx.fillStyle = "#ffee32";
+            ctx.font = `${it.size}px Arial`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText('⭐', 0, 0);
+        } else {
+            ctx.font = `${it.size}px Arial`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText('❤️', 0, 0);
+        }
+        ctx.restore();
+    }
+
+    function update() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // رسم زينة
+        const currentImg = player.isEating ? imgOpen : imgClosed;
+        ctx.drawImage(currentImg, player.x, player.y, player.w, player.h);
+
+        for (let i = items.length - 1; i >= 0; i--) {
+            let it = items[i];
+            it.y += it.speed;
+            it.angle += it.rotationSpeed;
+            drawItem(it);
+
+            // تصادم (الأكل)
+            if (it.y + it.size > player.y && it.x + it.size > player.x && it.x < player.x + player.w && it.y < player.y + player.h) {
+                items.splice(i, 1);
+                score++;
+                scoreElement.innerText = score;
+                
+                // أنيميشن فتح البق
+                player.isEating = true;
+                setTimeout(() => { player.isEating = false; }, 150); 
+            }
+            if (it.y > canvas.height) items.splice(i, 1);
+        }
+        requestAnimationFrame(update);
+    }
+
+    const handleInput = (e) => {
+        if (e.cancelable) e.preventDefault();
+        let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        player.x = clientX - player.w / 2;
+        if (player.x < 0) player.x = 0;
+        if (player.x > canvas.width - player.w) player.x = canvas.width - player.w;
+    };
+
+    window.addEventListener('touchstart', handleInput, { passive: false });
+    window.addEventListener('touchmove', handleInput, { passive: false });
+    window.addEventListener('mousemove', handleInput);
+
+    setInterval(createItem, 600);
+    update();
+</script>
+</body>
+</html>
